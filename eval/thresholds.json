@@ -1,0 +1,18 @@
+{
+  "min": {
+    "recall_at_k": 0.85,
+    "mrr": 0.7,
+    "faithfulness": 0.85,
+    "answer_relevance": 0.35,
+    "citation_accuracy": 0.85,
+    "abstention_accuracy": 0.9
+  },
+  "ragas_min": {
+    "faithfulness": 0.7,
+    "answer_relevancy": 0.5,
+    "nv_context_relevance": 0.5
+  },
+  "max": {
+    "acl_leaks": 0
+  }
+}

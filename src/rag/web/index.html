@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e4e7ec;
+  --accent: #2f5bea; --accent-soft: #eef2fd; --warn: #b54708; --ok: #067647; --bad: #b42318;
+  --s-acl: #7a5af8; --s-bm25: #2f5bea; --s-vec: #0ba5ec; --s-rerank: #f79009; --s-gen: #12b76a; --s-other: #98a2b3;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+.sub { color: var(--muted); margin: 4px 0 16px; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 14px; font: inherit; cursor: pointer; }
+.tab.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; flex: 1; min-width: 160px; }
+input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+textarea { width: 100%; min-height: 70px; resize: vertical; }
+button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+button.ghost { background: #fff; color: var(--ink); border-color: var(--line); }
+button.small { font-size: 13px; padding: 4px 10px; }
+button:disabled { opacity: .5; cursor: wait; }
+.answer { white-space: pre-wrap; font-size: 16px; }
+.muted { color: var(--muted); }
+.abst { color: var(--muted); font-style: italic; }
+.cit { border-top: 1px solid var(--line); padding: 8px 0; font-size: 13px; }
+.cit b { color: var(--accent); }
+.warn { color: var(--warn); font-size: 13px; }
+.meta { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.notice { font-size: 12px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 8px; margin-top: 10px; }
+code { background: #f2f4f7; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.kpi .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi .l { font-size: 12px; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+.bar-row { display: grid; grid-template-columns: 110px 1fr 70px; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; }
+.bar-row.wide { grid-template-columns: 240px 1fr 60px; }
+.bar-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { background: #f2f4f7; border-radius: 4px; height: 10px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 4px; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 8px; }
+td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--accent-soft); }
+tr.selected td { background: var(--accent-soft); }
+.pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.pill.ok { color: var(--ok); border-color: #abefc6; background: #ecfdf3; }
+.pill.abst { color: var(--warn); border-color: #fedf89; background: #fffaeb; font-style: normal; }
+.pill.err { color: var(--bad); border-color: #fecdca; background: #fef3f2; }
+.wf { position: relative; margin: 4px 0; }
+.wf-row { display: grid; grid-template-columns: 110px 1fr 70px; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
+.wf-track { position: relative; height: 14px; background: #f9fafb; border-radius: 3px; }
+.wf-bar { position: absolute; top: 0; height: 14px; border-radius: 3px; min-width: 2px; }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.empty { color: var(--muted); font-size: 13px; padding: 12px 0; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RAG</h1>
+  <p class="sub">Environnement de test. L'identité est choisie manuellement ; en production, elle provient du SSO.</p>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="assistant">Assistant</button>
+    <button class="tab" data-tab="obs">Observabilité</button>
+  </div>
+
+  <!-- Assistant -->
+  <section id="tab-assistant">
+    <div class="card">
+      <div class="row">
+        <label>Utilisateur<input id="user" value="alice"></label>
+        <label>Groupes (séparés par des virgules)<input id="groups" value="commercial"></label>
+      </div>
+      <div class="row" style="margin-top:10px; gap:6px">
+        <span class="muted" style="font-size:12px">Profils :</span>
+        <button class="ghost small preset" data-u="alice" data-g="commercial">Alice · commercial</button>
+        <button class="ghost small preset" data-u="carla" data-g="rh">Carla · RH</button>
+        <button class="ghost small preset" data-u="bob" data-g="it">Bob · IT</button>
+        <button class="ghost small preset" data-u="dan" data-g="finance">Dan · finance</button>
+        <button class="ghost small preset" data-u="ceo" data-g="direction">CEO · direction</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <textarea id="q" placeholder="Votre question">Quel est le salaire d'un ingénieur confirmé ?</textarea>
+      <div class="row" style="margin-top:10px">
+        <label style="flex:0 0 220px">Mode
+          <select id="mode"><option value="standard">Standard</option><option value="agentic">Agentique (multi-étapes)</option></select>
+        </label>
+        <button id="ask">Poser la question</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="out"></div>
+  </section>
+
+  <!-- Observabilité -->
+  <section id="tab-obs" class="hidden">
+    <div class="row" style="justify-content:space-between; margin-bottom:12px">
+      <span class="muted" style="font-size:13px" id="obs-status"></span>
+      <button class="ghost small" id="refresh">Actualiser</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="card"><h2>Temps moyen par étape</h2><div id="stages"></div></div>
+      <div class="card"><h2>Abstentions par cause</h2><div id="reasons"></div></div>
+    </div>
+    <div class="card"><h2>Dernières requêtes</h2><div id="traces"></div></div>
+    <div class="card hidden" id="detail"></div>
+    <div class="grid2">
+      <div class="card"><h2>Documents les plus cités</h2><div id="topdocs"></div></div>
+      <div class="card"><h2>Journal d'audit</h2><div id="audit"></div></div>
+    </div>
+  </section>
+
+  <p class="muted" style="font-size:12px">API : <a href="/docs">/docs</a> · État : <a href="/health">/health</a></p>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmtMs = v => v == null ? "–" : v >= 1000 ? (v / 1000).toFixed(2) + " s" : v >= 10 ? Math.round(v) + " ms" : v.toFixed(1) + " ms";
+
+const REASONS = {
+  no_context: "Aucun document autorisé ne correspond",
+  low_relevance: "Documents autorisés pas assez pertinents",
+  uncited_answer: "Réponse sans citation (mode strict)",
+  model_abstained: "Le modèle n'a pas trouvé la réponse",
+  llm_error: "Erreur du fournisseur LLM",
+  blocked_query: "Question bloquée par les garde-fous",
+  autre: "Autre",
+};
+const STAGES = {
+  acl_prefilter: ["Filtrage ACL", "--s-acl"], bm25: ["BM25", "--s-bm25"], vector: ["Vecteurs", "--s-vec"],
+  rerank: ["Reranking", "--s-rerank"], generation: ["Génération", "--s-gen"],
+  agent_plan: ["Planification", "--s-other"], agent_search: ["Sous-recherche", "--s-other"],
+};
+const stageLabel = n => (STAGES[n] || [n])[0];
+const stageColor = n => `var(${(STAGES[n] || [0, "--s-other"])[1]})`;
+
+async function devToken(user, groups, roles = []) {
+  const r = await fetch("/dev/token", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({user, groups, roles})});
+  if (!r.ok) throw new Error("jeton : HTTP " + r.status);
+  return (await r.json()).token;
+}
+
+/* Onglets */
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
+  $("#tab-assistant").classList.toggle("hidden", t.dataset.tab !== "assistant");
+  $("#tab-obs").classList.toggle("hidden", t.dataset.tab !== "obs");
+  if (t.dataset.tab === "obs") loadObs();
+});
+
+/* Assistant */
+document.querySelectorAll(".preset").forEach(b => b.onclick = () => { $("#user").value = b.dataset.u; $("#groups").value = b.dataset.g; });
+let userToken = null, lastTrace = null;
+
+$("#ask").onclick = async () => {
+  const btn = $("#ask"), out = $("#out");
+  btn.disabled = true; out.classList.remove("hidden"); out.innerHTML = '<span class="abst">Recherche et génération en cours…</span>';
+  try {
+    userToken = await devToken($("#user").value.trim(), $("#groups").value.split(",").map(s => s.trim()).filter(Boolean));
+    const r = await fetch("/query", {method: "POST", headers: {"Content-Type": "application/json", "Authorization": "Bearer " + userToken},
+      body: JSON.stringify({question: $("#q").value, mode: $("#mode").value})});
+    const a = await r.json();
+    if (!r.ok) throw new Error(a.detail || "HTTP " + r.status);
+    lastTrace = a.trace_id;
+    let html = `<div class="answer ${a.abstained ? "abst" : ""}">${esc(a.answer)}</div>`;
+    if (a.abstained && a.abstain_reason) html += `<div class="meta">Raison : ${esc(REASONS[a.abstain_reason] || a.abstain_reason)}</div>`;
+    for (const c of a.citations) {
+      const page = c.page ? `, p. ${c.page}` : "";
+      const title = /^https?:\/\//.test(c.uri || "") ? `<a href="${esc(c.uri)}" target="_blank" rel="noopener">${esc(c.title)}</a>` : esc(c.title);
+      html += `<div class="cit"><b>[${c.index}]</b> ${title}${page} <code>${esc(c.doc_id)}</code><div class="muted">${esc(c.snippet.slice(0, 220))}…</div></div>`;
+    }
+    for (const w of a.warnings) html += `<div class="warn">Attention : ${esc(w)}</div>`;
+    const plan = (a.agent_steps || []).find(s => s.step === "plan");
+    if (plan) html += `<div class="meta">Sous-questions : ${plan.sub_questions.map(esc).join(" · ")}</div>`;
+    html += `<div class="meta">${fmtMs(a.latency_ms)} · mode ${a.mode} · trace <code>${a.trace_id.slice(0, 8)}</code> · coût ${a.cost}</div>`;
+    html += `<div class="notice">${esc(a.notice)}</div>`;
+    html += `<div class="row" style="margin-top:10px"><button class="ghost small" onclick="feedback('up')">Utile</button>
+             <button class="ghost small" onclick="feedback('down')">Pas utile</button><span id="fbmsg" class="meta"></span></div>`;
+    out.innerHTML = html;
+  } catch (e) { out.innerHTML = `<div class="warn">Erreur : ${esc(e.message)}</div>`; }
+  btn.disabled = false;
+};
+
+async function feedback(rating) {
+  const r = await fetch("/feedback", {method: "POST", headers: {"Content-Type": "application/json", "Authorization": "Bearer " + userToken},
+    body: JSON.stringify({trace_id: lastTrace, rating})});
+  $("#fbmsg").textContent = r.ok ? "Retour enregistré." : "Erreur";
+}
+
+/* Observabilité */
+let auditorToken = null, selectedTrace = null;
+async function api(path) {
+  if (!auditorToken) auditorToken = await devToken("observateur", [], ["auditor"]);
+  const r = await fetch(path, {headers: {"Authorization": "Bearer " + auditorToken}});
+  if (r.status === 401) { auditorToken = null; return api(path); }
+  if (!r.ok) throw new Error(path + " : HTTP " + r.status);
+  return r.json();
+}
+
+function bars(entries, colorOf, fmt) {
+  const max = Math.max(...entries.map(e => e[1]), 0) || 1;
+  return entries.map(([k, v]) => `<div class="bar-row wide"><span title="${esc(k)}">${esc(k)}</span>
+    <div class="bar-track"><div class="bar-fill" style="width:${(v / max * 100).toFixed(1)}%;background:${colorOf(k)}"></div></div>
+    <span class="num">${fmt(v)}</span></div>`).join("");
+}
+
+function statusPill(t) {
+  if (t.error) return `<span class="pill err">erreur</span>`;
+  if (t.abstained) return `<span class="pill abst">${esc(REASONS[t.abstain_reason] || "abstention")}</span>`;
+  return `<span class="pill ok">${t.cited_doc_ids.length} source(s)</span>`;
+}
+
+async function loadObs() {
+  $("#obs-status").textContent = "Chargement…";
+  try {
+    const [m, traces, audit] = await Promise.all([api("/admin/metrics"), api("/admin/traces?limit=30"), api("/admin/audit/verify")]);
+    const pct = v => v == null ? "–" : Math.round(v * 100) + " %";
+    const kpis = [
+      [m.queries, "requêtes"],
+      [fmtMs(m.latency_ms.p50), "latence médiane (p50)"],
+      [fmtMs(m.latency_ms.p95), "latence p95"],
+      [pct(m.abstention_rate), "taux d'abstention"],
+      [pct(m.feedback.satisfaction), `satisfaction (${m.feedback.up} utiles / ${m.feedback.down} non)`],
+      [(m.tokens.input + m.tokens.output).toLocaleString("fr-FR"), "tokens consommés"],
+      [m.cost.total.toFixed(4), "coût total"],
+      [m.errors, "erreurs fournisseur"],
+    ];
+    $("#kpis").innerHTML = kpis.map(([v, l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+
+    const order = ["acl_prefilter", "bm25", "vector", "rerank", "generation", "agent_plan", "agent_search"];
+    const st = Object.entries(m.stage_avg_ms).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    $("#stages").innerHTML = st.length ? st.map(([k, v]) => `<div class="bar-row"><span>${esc(stageLabel(k))}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${(v / Math.max(...st.map(x => x[1])) * 100).toFixed(1)}%;background:${stageColor(k)}"></div></div>
+      <span class="num">${fmtMs(v)}</span></div>`).join("") : '<div class="empty">Aucune donnée.</div>';
+
+    const rs = Object.entries(m.abstention_reasons).sort((a, b) => b[1] - a[1]);
+    $("#reasons").innerHTML = rs.length ? bars(rs.map(([k, v]) => [REASONS[k] || k, v]), () => "var(--warn)", v => v)
+      : '<div class="empty">Aucune abstention.</div>';
+
+    $("#topdocs").innerHTML = m.top_documents.length ? bars(m.top_documents.map(([d, n]) => [d.replace(/^[^:]+:/, ""), n]), () => "var(--accent)", v => v + " fois")
+      : '<div class="empty">Aucune citation.</div>';
+
+    $("#audit").innerHTML = `<p>${audit.valid ? '<span class="pill ok">chaîne intègre</span>' : `<span class="pill err">altération à l'entrée ${audit.broken_at}</span>`}
+      <span class="muted" style="font-size:13px"> ${audit.entries} entrées</span></p>
+      <p class="muted" style="font-size:12px">Chaque entrée contient l'empreinte de la précédente : toute modification a posteriori est détectée.</p>`;
+
+    $("#traces").innerHTML = traces.length ? `<table><thead><tr><th>Heure</th><th>Utilisateur</th><th>Question</th><th>Mode</th>
+      <th class="num">Latence</th><th>Statut</th><th>Avis</th></tr></thead><tbody>` + traces.map(t => `
+      <tr class="clickable ${t.id === selectedTrace ? "selected" : ""}" data-id="${t.id}">
+        <td>${new Date(t.ts * 1000).toLocaleTimeString("fr-FR")}</td><td>${esc(t.user_id)}</td>
+        <td>${esc((t.query || "").slice(0, 70))}</td><td>${esc(t.mode)}</td><td class="num">${fmtMs(t.latency_ms)}</td>
+        <td>${statusPill(t)}</td><td>${t.rating === 1 ? "utile" : t.rating === -1 ? "pas utile" : ""}</td></tr>`).join("") + "</tbody></table>"
+      : '<div class="empty">Aucune requête pour l\'instant : posez une question dans l\'onglet Assistant.</div>';
+    document.querySelectorAll("#traces tr.clickable").forEach(tr => tr.onclick = () => showTrace(tr.dataset.id));
+    $("#obs-status").textContent = `Mis à jour à ${new Date().toLocaleTimeString("fr-FR")} · cliquez sur une requête pour voir sa trace`;
+    if (selectedTrace) showTrace(selectedTrace);
+  } catch (e) { $("#obs-status").textContent = "Erreur : " + e.message; }
+}
+$("#refresh").onclick = loadObs;
+
+async function showTrace(id) {
+  selectedTrace = id;
+  document.querySelectorAll("#traces tr.clickable").forEach(tr => tr.classList.toggle("selected", tr.dataset.id === id));
+  const t = await api("/admin/traces/" + id);
+  const total = t.latency_ms || 1;
+  const spans = t.spans || [];
+  let html = `<h2>Trace <code>${esc(t.id)}</code></h2>
+    <p class="muted" style="font-size:13px">${new Date(t.ts * 1000).toLocaleString("fr-FR")} · ${esc(t.user_id)} · mode ${esc(t.mode)}
+    · question : « ${esc(t.query_redacted)} »</p>`;
+
+  html += `<h2 style="margin-top:12px">Déroulé (${fmtMs(total)})</h2><div class="wf">` + spans.map(s => `
+    <div class="wf-row"><span>${esc(stageLabel(s.name))}</span>
+      <div class="wf-track"><div class="wf-bar" style="left:${(s.start_ms / total * 100).toFixed(2)}%;width:${(s.ms / total * 100).toFixed(2)}%;background:${stageColor(s.name)}"></div></div>
+      <span class="num">${fmtMs(s.ms)}</span></div>`).join("") + "</div>";
+
+  const info = [
+    ["Documents autorisés", t.allowed_documents], ["Candidats après fusion", t.candidates],
+    ["Modèle", t.model || "aucun appel"], ["Tokens (entrée / sortie)", t.tokens ? `${t.tokens.input} / ${t.tokens.output}` : "–"],
+    ["Coût", t.cost], ["Ancrage de la réponse", t.groundedness ?? "–"],
+    ["Résultat", t.abstained ? "abstention : " + (REASONS[t.abstain_reason] || t.abstain_reason || "") : "réponse avec " + (t.cited_doc_ids || []).length + " source(s)"],
+  ];
+  html += `<h2 style="margin-top:16px">Synthèse</h2><table><tbody>` + info.map(([k, v]) => `<tr><td class="muted" style="width:220px">${k}</td><td>${esc(v)}</td></tr>`).join("") + "</tbody></table>";
+
+  const ret = t.retrieved || [];
+  html += `<h2 style="margin-top:16px">Extraits retenus (${ret.length})</h2>` + (ret.length ? `<table><thead><tr><th>#</th><th>Extrait</th>
+    <th class="num">BM25</th><th class="num">Vecteur</th><th class="num">RRF</th><th class="num">Rerank</th></tr></thead><tbody>` +
+    ret.map((r, i) => `<tr><td>${i + 1}</td><td><code>${esc(r.chunk_id)}</code>${(t.cited_doc_ids || []).includes(r.doc_id) ? ' <span class="pill ok">cité</span>' : ""}</td>
+      <td class="num">${r.scores.bm25}</td><td class="num">${r.scores.vector}</td><td class="num">${r.scores.rrf}</td><td class="num">${r.scores.rerank ?? "–"}</td></tr>`).join("") +
+    "</tbody></table>" : '<div class="empty">Aucun extrait autorisé et pertinent.</div>');
+
+  for (const w of t.warnings || []) html += `<div class="warn">Attention : ${esc(w)}</div>`;
+  if ((t.feedback || []).length) html += `<div class="meta">Avis utilisateur : ${t.feedback.map(f => f.rating === 1 ? "utile" : "pas utile").join(", ")}</div>`;
+  html += `<p class="muted" style="font-size:12px;margin-top:12px">Le texte des documents et de la réponse n'est pas conservé (empreinte SHA-256 uniquement), pour ne pas exposer de contenu hors des droits du lecteur.</p>`;
+  const d = $("#detail");
+  d.innerHTML = html; d.classList.remove("hidden");
+  d.scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+</script>
+</body>
+</html>

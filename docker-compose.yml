@@ -1,0 +1,19 @@
+# Déploiement mono-instance (VM chez OVHcloud, Scaleway, AWS eu-west-3 Paris...).
+services:
+  rag:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file: .env
+    volumes:
+      - rag-data:/app/data
+      - ./data/sample:/app/corpus:ro
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  rag-data:
